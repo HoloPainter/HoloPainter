@@ -324,9 +324,18 @@ impl Default for PressureResponse {
     }
 }
 
+/// Whether a brush name follows the application's locale or is user-authored.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BrushNameSource {
+    #[default]
+    Builtin,
+    Custom,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct StrokeToolPreset {
     pub name: String,
+    pub name_source: BrushNameSource,
     pub stroke_strategy: StrokeStrategy,
     pub input_filter: StrokeInputFilter,
     pub pressure_response: PressureResponse,
@@ -345,6 +354,7 @@ impl StrokeToolPreset {
     ) -> Self {
         Self {
             name: name.to_owned(),
+            name_source: BrushNameSource::Custom,
             stroke_strategy,
             input_filter,
             pressure_response,
@@ -363,6 +373,7 @@ impl StrokeToolPreset {
     ) -> Self {
         Self {
             name: name.into(),
+            name_source: BrushNameSource::Custom,
             stroke_strategy,
             input_filter,
             pressure_response,

@@ -86,6 +86,33 @@ pub(crate) fn apply_surface_blur(state: &mut AppState, radius_px: f32) -> Result
     Ok(output)
 }
 
+pub(crate) fn apply_blur_2d(state: &mut AppState, radius_px: f32) -> Result<ReducerOutput> {
+    use crate::core::surface_filter::{BLUR_2D_MAX_RADIUS_PX, BLUR_2D_MIN_RADIUS_PX};
+    ensure!(
+        radius_px.is_finite()
+            && (BLUR_2D_MIN_RADIUS_PX..=BLUR_2D_MAX_RADIUS_PX).contains(&radius_px),
+        "Blur 2D radius must be between {BLUR_2D_MIN_RADIUS_PX} and {BLUR_2D_MAX_RADIUS_PX} px"
+    );
+    let Some(prepared) = prepare_blur_filter(state, "Blur 2D")? else {
+        return Ok(ReducerOutput::default());
+    };
+    let history = capture_filter_history(state, &prepared.affected_surfaces)?;
+    let mut output = ReducerOutput::default()
+        .with_optional_renderer_history_transaction("Blur 2D", history)
+        .with_renderer_commit(RendererCommitSpec::with_finalized_surfaces(
+            prepared.affected_surfaces.clone(),
+        ));
+    output.push_edit_command(EditCommand::Filter(FilterCommand::Blur2d {
+        surfaces: prepared.affected_surfaces,
+        radius_px,
+        active_selection: prepared.active_selection,
+    }));
+    state.set_status_message(
+        StatusMessage::localized("status-blur-2d-applied").arg("radius", radius_px),
+    );
+    Ok(output)
+}
+
 pub(crate) fn apply_spatial_blur(
     state: &mut AppState,
     radius_px: f32,
@@ -632,6 +659,43 @@ mod tests {
     };
 
     use super::AppState;
+
+    #[test]
+    fn blur_2d_rejects_invalid_radius_before_renderer_work() {
+        let mut state = state_with_materials(vec![MaterialSpec::new("A", [8, 8])]);
+        for radius in [f32::NAN, f32::INFINITY, -1.0, 0.0, 0.49, 64.01] {
+            assert!(super::apply_blur_2d(&mut state, radius).is_err());
+        }
+    }
+
+    #[test]
+    fn blur_2d_targets_allowed_materials_without_converting_pixel_radius() {
+        let mut state = state_with_materials(vec![
+            MaterialSpec::new("A", [8, 8]),
+            MaterialSpec::new("B", [16, 16]),
+        ]);
+        let layer = state.active_layer_id();
+        let material = state.document().unwrap().materials[0].id;
+        state
+            .document
+            .document
+            .as_mut()
+            .unwrap()
+            .layer_tree
+            .set_layer_material_mask(
+                layer,
+                LayerMaterialMask::Specified([material].into_iter().collect()),
+            );
+        let plan = reduce(&mut state, Command::ApplyBlur2d { radius_px: 4.0 });
+        let expected = PaintSurfaceId::raster(0.into(), layer);
+        assert!(matches!(plan.edit_commands.as_slice(),
+            [EditCommand::Filter(FilterCommand::Blur2d { surfaces, radius_px, active_selection })]
+                if surfaces == &[expected] && *radius_px == 4.0 && !active_selection.enabled));
+        assert_eq!(
+            plan.commit_request.as_ref().unwrap().finalized_surfaces,
+            vec![expected]
+        );
+    }
 
     #[test]
     fn surface_blur_targets_allowed_materials_and_converts_pixels_to_world_radius() {

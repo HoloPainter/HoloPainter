@@ -178,6 +178,13 @@ impl FilterFeature {
             ));
         }
         match command {
+            FilterCommand::Blur2d {
+                surfaces,
+                radius_px,
+                active_selection,
+            } => {
+                super::blur_2d::execute(self, frame, deps, &surfaces, radius_px, &active_selection)
+            }
             FilterCommand::SurfaceBlur {
                 source_surfaces,
                 affected_surfaces,

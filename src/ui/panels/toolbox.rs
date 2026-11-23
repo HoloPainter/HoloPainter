@@ -355,7 +355,8 @@ pub fn draw_tool_list(
                 && let Some(source) = state.stroke_tool_preset(preset_index)
             {
                 let mut preset = source.clone();
-                let base = format!("{} Copy", source.name);
+                let base = format!("{} Copy", localized::tool_name(l10n, state, tool));
+                preset.name_source = crate::core::stroke_preset::BrushNameSource::Custom;
                 preset.name = base.clone();
                 let mut suffix = 2;
                 while state

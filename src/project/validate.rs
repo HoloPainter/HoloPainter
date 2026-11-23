@@ -47,7 +47,7 @@ fn validate_editor_state(editor: &ProjectEditorStateV1) -> Result<(), ProjectVal
 pub(crate) fn validate_editor_view_state_v1(
     view: &EditorViewStateV1,
 ) -> Result<(), ProjectValidationError> {
-    let camera = view.viewport_3d.camera;
+    let camera = view.viewport_3d.camera.with_valid_clip_planes();
     if !camera.target.into_iter().all(f32::is_finite)
         || !camera.orientation.into_iter().all(f32::is_finite)
         || !camera.distance.is_finite()
@@ -56,6 +56,10 @@ pub(crate) fn validate_editor_view_state_v1(
         || !(0.0..std::f32::consts::PI).contains(&camera.fov_y_radians)
         || !camera.orthographic_height.is_finite()
         || camera.orthographic_height <= 0.0
+        || !camera.near.is_finite()
+        || !camera.far.is_finite()
+        || camera.near <= 0.0
+        || camera.near >= camera.far
     {
         return Err(invalid("editor camera contains an invalid value"));
     }

@@ -330,7 +330,7 @@ impl LayerTileCache {
             y: y / self.tile_size,
         };
         let Some(tile) = self.tiles.get(&coord) else {
-            return Ok([0, 0, 0, 0]);
+            return Ok(self.default_rgba8);
         };
 
         let local_x = x
@@ -477,6 +477,13 @@ mod tests {
         let cache = LayerTileCache::new([4, 4], 2).unwrap();
 
         assert_eq!(cache.sample_rgba8_pixel(1, 1).unwrap(), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn sample_rgba8_pixel_returns_configured_default_for_missing_tile() {
+        let default = [123, 45, 67, 89];
+        let cache = LayerTileCache::new_with_default([4, 4], 2, default).unwrap();
+        assert_eq!(cache.sample_rgba8_pixel(1, 1).unwrap(), default);
     }
 
     #[test]

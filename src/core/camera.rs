@@ -7,6 +7,10 @@ pub const MIN_FOV_Y_DEGREES: f32 = 10.0;
 pub const MAX_FOV_Y_DEGREES: f32 = 120.0;
 pub const MIN_ORTHOGRAPHIC_HEIGHT: f32 = 0.01;
 pub const MAX_ORTHOGRAPHIC_HEIGHT: f32 = 1000.0;
+pub const MIN_NEAR_CLIP: f32 = 0.001;
+pub const MAX_NEAR_CLIP: f32 = 10.0;
+pub const MIN_FAR_CLIP: f32 = 0.01;
+pub const MAX_FAR_CLIP: f32 = 10_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CameraProjection {
@@ -195,6 +199,20 @@ impl OrbitCamera {
         }
     }
 
+    pub fn set_near_clip(&mut self, near: f32) {
+        let upper = MAX_NEAR_CLIP.min(self.far * 0.99);
+        if near.is_finite() && self.far.is_finite() && upper >= MIN_NEAR_CLIP {
+            self.near = near.clamp(MIN_NEAR_CLIP, upper);
+        }
+    }
+
+    pub fn set_far_clip(&mut self, far: f32) {
+        let lower = MIN_FAR_CLIP.max(self.near / 0.99);
+        if far.is_finite() && self.near.is_finite() && lower <= MAX_FAR_CLIP {
+            self.far = far.clamp(lower, MAX_FAR_CLIP);
+        }
+    }
+
     pub fn visible_height_at_target(&self) -> f32 {
         match self.projection {
             CameraProjection::Perspective => 2.0 * self.distance * (self.fov_y_radians * 0.5).tan(),
@@ -243,6 +261,98 @@ mod tests {
             matrix.to_cols_array().into_iter().all(f32::is_finite),
             "{matrix:?}"
         );
+    }
+
+    #[test]
+    fn far_clip_rejects_non_finite_values_and_respects_clip_bounds() {
+        let mut camera = OrbitCamera::default();
+        for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            camera.set_far_clip(invalid);
+            assert_eq!(camera.far, 200.0);
+        }
+        for value in [0.0, -1.0, 0.01] {
+            camera.set_far_clip(value);
+            assert!(camera.far > camera.near);
+            assert_eq!(camera.near, 0.1);
+        }
+        camera.set_far_clip(100_000.0);
+        assert_eq!(camera.far, MAX_FAR_CLIP);
+        camera.set_near_clip(MIN_NEAR_CLIP);
+        camera.set_far_clip(0.0);
+        assert_eq!(camera.far, MIN_FAR_CLIP);
+        camera.set_near_clip(MAX_NEAR_CLIP);
+        assert!(camera.near < camera.far);
+    }
+
+    #[test]
+    fn far_clip_maps_to_far_plane_in_both_projections() {
+        for projection in [
+            CameraProjection::Perspective,
+            CameraProjection::Orthographic,
+        ] {
+            let mut camera = OrbitCamera::default();
+            camera.set_projection(projection);
+            let position = camera.position();
+            let before = camera.projection_matrix(1.0);
+            camera.set_far_clip(50.0);
+            let matrix = camera.projection_matrix(1.0);
+            assert_ne!(matrix, before);
+            assert_finite_matrix(matrix);
+            assert_approx_eq(
+                matrix.project_point3(Vec3::new(0.0, 0.0, -camera.far)).z,
+                1.0,
+                1e-5,
+            );
+            assert_eq!(camera.position(), position);
+            camera.set_projection(match projection {
+                CameraProjection::Perspective => CameraProjection::Orthographic,
+                CameraProjection::Orthographic => CameraProjection::Perspective,
+            });
+            assert_eq!(camera.far, 50.0);
+        }
+    }
+
+    #[test]
+    fn near_clip_rejects_non_finite_values_and_respects_clip_bounds() {
+        let mut camera = OrbitCamera::default();
+        for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            camera.set_near_clip(invalid);
+            assert_eq!(camera.near, 0.1);
+        }
+        camera.set_near_clip(0.0);
+        assert_eq!(camera.near, MIN_NEAR_CLIP);
+        camera.set_near_clip(-1.0);
+        assert_eq!(camera.near, MIN_NEAR_CLIP);
+        camera.set_near_clip(100.0);
+        assert_eq!(camera.near, MAX_NEAR_CLIP);
+        camera.far = 1.0;
+        camera.set_near_clip(10.0);
+        assert!(camera.near < camera.far);
+    }
+
+    #[test]
+    fn near_clip_maps_to_near_plane_in_both_projections() {
+        for projection in [
+            CameraProjection::Perspective,
+            CameraProjection::Orthographic,
+        ] {
+            let mut camera = OrbitCamera::default();
+            camera.set_projection(projection);
+            let position = camera.position();
+            let before = camera.projection_matrix(1.0);
+            camera.set_near_clip(0.025);
+            let matrix = camera.projection_matrix(1.0);
+            assert_ne!(matrix, before);
+            assert_finite_matrix(matrix);
+            let near_ndc = matrix.project_point3(Vec3::new(0.0, 0.0, -camera.near));
+            assert_approx_eq(near_ndc.z, -1.0, 1e-5);
+            assert_eq!(camera.position(), position);
+            camera.set_projection(match projection {
+                CameraProjection::Perspective => CameraProjection::Orthographic,
+                CameraProjection::Orthographic => CameraProjection::Perspective,
+            });
+            assert_eq!(camera.near, 0.025);
+        }
     }
 
     #[test]

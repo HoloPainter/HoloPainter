@@ -160,6 +160,7 @@ status-decal-apply-target-not-editable = デカールを適用する前に、編
 status-decal-place-no-document = デカールを配置する前に、編集可能なペイントサーフェスを持つドキュメントを読み込んでください
 status-decal-apply-no-document = デカールを適用する前に、編集可能なペイントサーフェスを持つドキュメントを読み込んでください
 status-surface-blur-applied = サーフェスぼかしを適用しました（平均 { NUMBER($radius, maximumFractionDigits: 1) } テクセル）
+status-blur-2d-applied = Blur 2Dを適用しました（半径 { NUMBER($radius, maximumFractionDigits: 1) } px）
 status-spatial-blur-applied-all-meshes = 空間ぼかしを適用しました（平均 { NUMBER($radius, maximumFractionDigits: 1) } テクセル、全メッシュ）
 status-spatial-blur-applied-same-mesh = 空間ぼかしを適用しました（平均 { NUMBER($radius, maximumFractionDigits: 1) } テクセル、同一メッシュのみ）
 status-spatial-blur-applied-similar-normals = 空間ぼかしを適用しました（平均 { NUMBER($radius, maximumFractionDigits: 1) } テクセル、類似法線 ≤ { NUMBER($angle, maximumFractionDigits: 0) }°）

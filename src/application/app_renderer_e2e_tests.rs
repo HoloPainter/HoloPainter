@@ -2758,6 +2758,132 @@ fn destructive_adjustment_filter_respects_hidden_active_selection() {
 }
 
 #[test]
+fn blur_2d_matches_gaussian_including_image_edges_and_transparency() {
+    let size = [8, 4];
+    let Some(mut engine) = gpu_engine(size) else {
+        eprintln!("skipping GPU E2E test: no wgpu adapter/device available");
+        return;
+    };
+    let mut initial = vec![0; (size[0] * size[1] * 4) as usize];
+    for y in 0..size[1] {
+        for x in 0..3 {
+            let index = ((y * size[0] + x) * 4) as usize;
+            initial[index..index + 4].copy_from_slice(&[128, 32, 0, 128]);
+        }
+    }
+    let (mut runtime, surface) = load_runtime_with_pixels(&mut engine, size, initial.clone());
+    runtime
+        .dispatch(Command::ApplyBlur2d { radius_px: 2.0 })
+        .unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine).expect("Blur 2D should commit");
+    let filtered = assert_snapshot_matches_document_and_renderer(&runtime, &mut engine, surface);
+    for y in 0..size[1] {
+        for x in 0..size[0] {
+            let mut sum = [0.0_f64; 4];
+            let mut total = 0.0;
+            for dy in -2..=2 {
+                for dx in -2..=2 {
+                    let sx = (x as i32 + dx).clamp(0, size[0] as i32 - 1) as u32;
+                    let sy = (y as i32 + dy).clamp(0, size[1] as i32 - 1) as u32;
+                    let w = (-0.5 * f64::from(dx * dx + dy * dy) / (2.0_f64 / 3.0).powi(2)).exp();
+                    let index = ((sy * size[0] + sx) * 4) as usize;
+                    for channel in 0..4 {
+                        sum[channel] += f64::from(initial[index + channel]) * w;
+                    }
+                    total += w;
+                }
+            }
+            assert_pixel_near(
+                pixel_at(&filtered, x, y),
+                sum.map(|v| (v / total).round() as u8),
+                1,
+            );
+        }
+    }
+    runtime.dispatch(Command::Undo).unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine);
+    assert_eq!(
+        assert_snapshot_matches_document_and_renderer(&runtime, &mut engine, surface).rgba8,
+        initial
+    );
+    runtime.dispatch(Command::Redo).unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine);
+    assert_eq!(
+        assert_snapshot_matches_document_and_renderer(&runtime, &mut engine, surface).rgba8,
+        filtered.rgba8
+    );
+}
+
+#[test]
+fn blur_2d_respects_hidden_selection_and_blurs_layer_masks() {
+    let size = [8, 8];
+    let Some(mut engine) = gpu_engine(size) else {
+        eprintln!("skipping GPU E2E test: no wgpu adapter/device available");
+        return;
+    };
+    let (mut runtime, raster) = load_runtime(&mut engine, size, [255; 4]);
+    runtime
+        .dispatch(Command::AddLayerMask {
+            layer_id: raster.layer_id,
+            mode: LayerMaskInitMode::RevealAll,
+        })
+        .unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine);
+    let mask = PaintSurfaceId::layer_mask(0.into(), raster.layer_id);
+    runtime
+        .dispatch(Command::RectangleSelectUv {
+            min_uv: Vec2::ZERO,
+            max_uv: Vec2::new(0.5, 1.0),
+            operation: SelectionCompositeMode::Replace,
+        })
+        .unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine);
+    runtime
+        .dispatch(Command::CutSurfacePixels { target: mask })
+        .unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine);
+    runtime
+        .state
+        .document
+        .document
+        .as_mut()
+        .unwrap()
+        .active_selection
+        .visible = false;
+    let before = document_surface(&runtime, mask);
+    runtime
+        .dispatch(Command::ApplyBlur2d { radius_px: 2.0 })
+        .unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine).expect("mask Blur 2D should commit");
+    let filtered = assert_snapshot_matches_document_and_renderer(&runtime, &mut engine, mask);
+    assert_ne!(pixel_at(&filtered, 3, 2), pixel_at(&before, 3, 2));
+    assert_eq!(pixel_at(&filtered, 4, 2), pixel_at(&before, 4, 2));
+    assert!(
+        filtered
+            .rgba8
+            .chunks_exact(4)
+            .all(|pixel| pixel == [pixel[0]; 4])
+    );
+    assert!(!runtime.state.document().unwrap().active_selection.visible);
+    runtime.dispatch(Command::Undo).unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine);
+    assert_eq!(
+        assert_snapshot_matches_document_and_renderer(&runtime, &mut engine, mask).rgba8,
+        before.rgba8
+    );
+    runtime.dispatch(Command::Redo).unwrap();
+    execute_runtime_effects(&mut runtime, &mut engine);
+    assert_eq!(
+        assert_snapshot_matches_document_and_renderer(&runtime, &mut engine, mask).rgba8,
+        filtered.rgba8
+    );
+    assert_eq!(
+        document_surface(&runtime, raster).rgba8,
+        solid_rgba(size, [255; 4])
+    );
+}
+
+#[test]
 fn surface_blur_respects_hidden_active_selection_and_supports_undo_redo() {
     let size = [16, 16];
     let Some(mut engine) = gpu_engine(size) else {

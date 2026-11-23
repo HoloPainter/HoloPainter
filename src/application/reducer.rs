@@ -402,6 +402,9 @@ fn reduce_filter(state: &mut AppState, command: Command) -> Result<ReducerOutput
         Command::ApplySurfaceBlur { radius_px } => {
             return surface_filter_controller::apply_surface_blur(state, radius_px);
         }
+        Command::ApplyBlur2d { radius_px } => {
+            surface_filter_controller::apply_blur_2d(state, radius_px)
+        }
         Command::ApplySpatialBlur {
             radius_px,
             cross_meshes,
@@ -678,6 +681,8 @@ mod tests {
         camera.set_projection(CameraProjection::Orthographic);
         camera.set_view_direction(Vec3::NEG_X, Vec3::Y);
         camera.target = Vec3::splat(100.0);
+        camera.set_near_clip(0.025);
+        camera.set_far_clip(500.0);
         let frame_orientation = camera.orientation;
         let frame_projection = camera.projection;
         reduce(&mut state, Command::SetCamera(camera));
@@ -687,6 +692,8 @@ mod tests {
         assert_eq!(framed.target, Vec3::new(0.5, 0.5, 0.0));
         assert_eq!(framed.orientation, frame_orientation);
         assert_eq!(framed.projection, frame_projection);
+        assert_eq!(framed.near, 0.025);
+        assert_eq!(framed.far, 500.0);
 
         assert!(reduce(&mut state, Command::ResetViewportCamera).is_empty());
         let reset = state.camera();

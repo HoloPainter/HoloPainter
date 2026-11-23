@@ -4,6 +4,7 @@ use crate::{
         brush_engine::{BrushEngineDefinition, BrushEngineOrigin},
         brush_preset::BrushPresetOrigin,
         image_asset::ImageAssetOrigin,
+        stroke_preset::BrushNameSource,
         texture::TextureResourceDefinition,
         tool::{ToolDefinition, ToolGroup},
         tool_layout::ToolGroupDefinition,
@@ -17,8 +18,13 @@ pub(crate) fn tool_name(l10n: &Localization, state: &AppState, tool: &ToolDefini
     }
     if matches!(
         state.brush_presets().origin(&tool.config_id),
-        Some(BrushPresetOrigin::Builtin)
-    ) {
+        Some(BrushPresetOrigin::Builtin | BrushPresetOrigin::UserOverride)
+    ) && state
+        .brush_presets()
+        .handle(&tool.config_id)
+        .and_then(|handle| state.brush_presets().get(handle))
+        .is_some_and(|preset| preset.name_source() == BrushNameSource::Builtin)
+    {
         return l10n.builtin_name("brush", &tool.config_id, &tool.name);
     }
     tool.name.clone()
@@ -117,6 +123,58 @@ mod tests {
             mipmaps: false,
             tags: Vec::new(),
         }
+    }
+
+    #[test]
+    fn brush_names_translate_after_parameter_edits_but_preserve_explicit_renames() {
+        use crate::{
+            application::{Command, reduce},
+            core::tool::ToolBehavior,
+        };
+        let mut state = AppState::default();
+        let l10n = Localization::with_system_locale(LanguagePreference::Japanese, None);
+        let tool = state
+            .tool_catalog()
+            .iter()
+            .find(|tool| tool.config_id == "builtin.brush.paint.directional_flat")
+            .unwrap()
+            .clone();
+        let ToolBehavior::Stroke { preset_index } = tool.behavior else {
+            panic!("expected brush")
+        };
+        let translated = tool_name(&l10n, &state, &tool);
+        assert_ne!(translated, "Directional Flat");
+        let mut preset = state.stroke_tool_preset(preset_index).unwrap().clone();
+        preset.input_filter.stabilization = 9;
+        reduce(
+            &mut state,
+            Command::UpdateRuntimeStrokePreset {
+                preset_index,
+                preset: preset.clone(),
+            },
+        );
+        assert_eq!(
+            state.brush_presets().origin(&tool.config_id),
+            Some(BrushPresetOrigin::UserOverride)
+        );
+        assert_eq!(tool_name(&l10n, &state, &tool), translated);
+
+        // Explicitly choosing the original English spelling is still a custom name.
+        preset.name = "Directional Flat".to_owned();
+        preset.name_source = BrushNameSource::Custom;
+        reduce(
+            &mut state,
+            Command::UpdateRuntimeStrokePreset {
+                preset_index,
+                preset,
+            },
+        );
+        let tool = state
+            .tool_catalog()
+            .iter()
+            .find(|item| item.config_id == tool.config_id)
+            .unwrap();
+        assert_eq!(tool_name(&l10n, &state, tool), "Directional Flat");
     }
 
     #[test]

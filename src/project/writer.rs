@@ -199,6 +199,8 @@ fn convert_editor_state(
                     },
                     fov_y_radians: camera.fov_y_radians,
                     orthographic_height: camera.orthographic_height,
+                    near: camera.near,
+                    far: camera.far,
                 },
                 shading: match editor_state.view.shading {
                     crate::core::viewport_shading::ViewportShading::Unlit => {

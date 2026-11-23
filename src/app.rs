@@ -171,6 +171,8 @@ pub struct HoloPainterApp {
     about_window_open: bool,
     adjustment_filter_dialog: AdjustmentFilterDialogState,
     blur_dialog_open: bool,
+    blur_2d_dialog_open: bool,
+    blur_2d_radius_px: f32,
     blur_dialog: BlurDialogState,
     workspace: WorkspaceState,
     workspace_window: WorkspaceWindowV1,
@@ -505,6 +507,8 @@ impl HoloPainterApp {
             about_window_open: false,
             adjustment_filter_dialog: AdjustmentFilterDialogState::default(),
             blur_dialog_open: false,
+            blur_2d_dialog_open: false,
+            blur_2d_radius_px: 5.0,
             blur_dialog: BlurDialogState::default(),
             workspace,
             workspace_window,
@@ -2058,6 +2062,56 @@ impl HoloPainterApp {
         false
     }
 
+    fn draw_blur_2d_dialog(&mut self, ctx: &egui::Context, actions: EditorActionContext) -> bool {
+        use crate::core::surface_filter::{BLUR_2D_MAX_RADIUS_PX, BLUR_2D_MIN_RADIUS_PX};
+        if !self.blur_2d_dialog_open {
+            return false;
+        }
+        let mut open = true;
+        let mut apply = false;
+        let mut cancel = false;
+        let enabled = actions.has_document
+            && !actions.tool_interacting
+            && !actions.editing_blocked()
+            && self.runtime.state.blur_filter_available();
+        egui::Window::new(self.localization.text("dialog-blur-2d-title"))
+            .id(egui::Id::new("blur_2d_dialog"))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.label(self.localization.text("dialog-blur-2d-help"));
+                ui.label(self.localization.text("dialog-blur-2d-detail"));
+                ui.add(
+                    egui::Slider::new(
+                        &mut self.blur_2d_radius_px,
+                        BLUR_2D_MIN_RADIUS_PX..=BLUR_2D_MAX_RADIUS_PX,
+                    )
+                    .text(self.localization.text("dialog-blur-2d-radius"))
+                    .suffix(" px")
+                    .logarithmic(true),
+                );
+                ui.horizontal(|ui| {
+                    cancel = ui.button(self.localization.text("action-cancel")).clicked();
+                    apply = ui
+                        .add_enabled(
+                            enabled,
+                            egui::Button::new(self.localization.text("action-apply")),
+                        )
+                        .clicked();
+                });
+            });
+        if apply || cancel || !open {
+            self.blur_2d_dialog_open = false;
+        }
+        if apply {
+            self.dispatch(Command::ApplyBlur2d {
+                radius_px: self.blur_2d_radius_px,
+            });
+        }
+        apply || cancel || !open
+    }
+
     fn request_new_project(&mut self) {
         if self.pending_project_open.is_some()
             || self.pending_project_transition.is_some()
@@ -3578,7 +3632,13 @@ impl eframe::App for HoloPainterApp {
             needs_repaint = true;
         }
         if menu_output.blur_requested {
+            self.blur_2d_dialog_open = false;
             self.blur_dialog_open = true;
+            needs_repaint = true;
+        }
+        if menu_output.blur_2d_requested {
+            self.blur_dialog_open = false;
+            self.blur_2d_dialog_open = true;
             needs_repaint = true;
         }
         if menu_output.cut_image_requested
@@ -3770,6 +3830,7 @@ impl eframe::App for HoloPainterApp {
                 &mut frame_actions,
             );
             needs_repaint |= self.draw_blur_dialog(&ctx, action_context);
+            needs_repaint |= self.draw_blur_2d_dialog(&ctx, action_context);
             needs_repaint |= self.draw_save_error(&ctx);
             needs_repaint |= self.draw_open_error(&ctx);
             needs_repaint |= self.draw_holopack_dialogs(&ctx);

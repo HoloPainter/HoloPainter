@@ -69,8 +69,7 @@ pub(crate) fn default_editor_view_state() -> EditorViewState {
 }
 
 pub(crate) fn decode_editor_view_state(view: &EditorViewStateV1) -> EditorViewState {
-    let camera = view.viewport_3d.camera;
-    let camera_defaults = OrbitCamera::default();
+    let camera = view.viewport_3d.camera.with_valid_clip_planes();
     EditorViewState {
         camera: OrbitCamera {
             target: Vec3::from_array(camera.target),
@@ -86,8 +85,8 @@ pub(crate) fn decode_editor_view_state(view: &EditorViewStateV1) -> EditorViewSt
             },
             fov_y_radians: camera.fov_y_radians,
             orthographic_height: camera.orthographic_height,
-            near: camera_defaults.near,
-            far: camera_defaults.far,
+            near: camera.near,
+            far: camera.far,
         },
         shading: match view.viewport_3d.shading {
             ViewportShadingV1::Unlit => ViewportShading::Unlit,
@@ -143,6 +142,70 @@ pub use writer::{SaveProjectError, save_project};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const CAMERA_PREFIX: &str = "(target:(0.0,0.0,0.0),orientation:(0.0,0.0,0.0,1.0),distance:3.0,projection:Perspective,fov_y_radians:0.8,orthographic_height:2.0,";
+
+    #[test]
+    fn camera_v1_clip_fields_are_optional_and_always_serialized() {
+        for (fields, expected) in [
+            ("", (0.1, 200.0)),
+            ("near:0.025,", (0.025, 200.0)),
+            ("far:500.0,", (0.1, 500.0)),
+            ("near:0.025,far:500.0,", (0.025, 500.0)),
+        ] {
+            let camera: Camera3dStateV1 =
+                ron::from_str(&format!("{CAMERA_PREFIX}{fields})")).unwrap();
+            assert_eq!((camera.near, camera.far), expected);
+            let encoded = ron::ser::to_string(&camera).unwrap();
+            assert!(encoded.contains("near:"));
+            assert!(encoded.contains("far:"));
+            assert_eq!(ron::from_str::<Camera3dStateV1>(&encoded).unwrap(), camera);
+        }
+    }
+
+    #[test]
+    fn camera_v1_repairs_invalid_clip_planes_without_ui_range_clamping() {
+        let baseline: EditorViewStateV1 =
+            ron::from_str(crate::embedded_resources::text(DEFAULT_VIEW_RESOURCE).unwrap()).unwrap();
+        for (near, far, expected) in [
+            (f32::NAN, 500.0, (0.1, 500.0)),
+            (f32::INFINITY, 500.0, (0.1, 500.0)),
+            (f32::NEG_INFINITY, 500.0, (0.1, 500.0)),
+            (0.0, 500.0, (0.1, 500.0)),
+            (-1.0, 500.0, (0.1, 500.0)),
+            (0.025, f32::NAN, (0.025, 200.0)),
+            (0.025, f32::INFINITY, (0.025, 200.0)),
+            (0.025, f32::NEG_INFINITY, (0.025, 200.0)),
+            (0.025, 0.0, (0.025, 200.0)),
+            (0.025, -1.0, (0.025, 200.0)),
+            (f32::NAN, f32::NAN, (0.1, 200.0)),
+            (1.0, 1.0, (0.1, 200.0)),
+            (2.0, 1.0, (0.1, 200.0)),
+            (500.0, -1.0, (0.1, 200.0)),
+            (-1.0, 0.05, (0.1, 200.0)),
+            (0.00001, 100_000.0, (0.00001, 100_000.0)),
+            (20.0, 100_000.0, (20.0, 100_000.0)),
+        ] {
+            let mut view = baseline.clone();
+            view.viewport_3d.camera.near = near;
+            view.viewport_3d.camera.far = far;
+            // Exercise the same RON path as project loading, including NaN/inf.
+            let encoded = ron::ser::to_string(&view).unwrap();
+            let view: EditorViewStateV1 = ron::from_str(&encoded).unwrap();
+            validate::validate_editor_view_state_v1(&view).unwrap();
+            let camera = decode_editor_view_state(&view).camera;
+            assert_eq!((camera.near, camera.far), expected);
+        }
+    }
+
+    #[test]
+    fn camera_v1_clip_fields_reject_type_mismatch_and_invalid_syntax() {
+        for fields in ["near:\"invalid\",", "far:\"invalid\",", "near:,"] {
+            assert!(
+                ron::from_str::<Camera3dStateV1>(&format!("{CAMERA_PREFIX}{fields})")).is_err()
+            );
+        }
+    }
 
     #[test]
     fn embedded_default_view_is_valid_and_roundtrips() {

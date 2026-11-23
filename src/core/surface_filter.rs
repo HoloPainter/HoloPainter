@@ -1,5 +1,8 @@
 use crate::core::surface::PaintSurfaceRole;
 
+pub const BLUR_2D_MIN_RADIUS_PX: f32 = 0.5;
+pub const BLUR_2D_MAX_RADIUS_PX: f32 = 64.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SurfaceFilterDomain {
     Color,

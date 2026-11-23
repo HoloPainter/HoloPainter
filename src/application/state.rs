@@ -1083,6 +1083,8 @@ impl ToolState {
             .cloned()
             .ok_or_else(|| anyhow::anyhow!("unknown brush engine {:?}", engine_id))?;
         let mut definition = source.clone_as_user(new_preset_id, preset.name.clone());
+        let mut preset = preset;
+        preset.name_source = crate::core::stroke_preset::BrushNameSource::Custom;
         definition.sync_from_runtime(&preset, &engine)?;
 
         let mut presets = self.brush_presets.clone();

@@ -811,6 +811,36 @@ mod tests {
     }
 
     #[test]
+    fn camera_clip_planes_round_trip_and_repair_invalid_values() {
+        use crate::core::camera::CameraProjection;
+        let document = test_document();
+        let layer = document.layer_tree.default_raster_layer().unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("camera-clips.holopaint");
+        for projection in [
+            CameraProjection::Perspective,
+            CameraProjection::Orthographic,
+        ] {
+            for (near, far, expected) in [
+                (0.025, 500.0, (0.025, 500.0)),
+                (20.0, 100_000.0, (20.0, 100_000.0)),
+                (f32::NAN, 500.0, (0.1, 500.0)),
+                (500.0, -1.0, (0.1, 200.0)),
+            ] {
+                let mut state = editor_state(&document, layer);
+                state.view.camera.projection = projection;
+                state.view.camera.near = near;
+                state.view.camera.far = far;
+                save_project(&document, &state, &path).unwrap();
+                let loaded = open_project(&path).unwrap();
+                let camera = &loaded.editor_state.view.camera;
+                assert_eq!(camera.projection, projection);
+                assert_eq!((camera.near, camera.far), expected);
+            }
+        }
+    }
+
+    #[test]
     fn complete_editor_state_round_trips_without_ui_range_clamping() {
         use crate::{
             application::{AppState, ApplicationRuntime, Command},
@@ -853,6 +883,8 @@ mod tests {
         camera.projection = CameraProjection::Orthographic;
         camera.fov_y_radians = 0.75;
         camera.orthographic_height = 2.0e12;
+        camera.near = 1.0e-5;
+        camera.far = 3.0e12;
         let mut state = ProjectEditorState::for_document(&document, layer);
         state.document_focus.active_layer_part = ActiveLayerPart::LayerMask;
         state.document_focus.focused_material_index = 1;

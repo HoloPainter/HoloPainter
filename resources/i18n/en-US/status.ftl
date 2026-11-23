@@ -163,6 +163,7 @@ status-decal-apply-target-not-editable = Select an editable raster or layer mask
 status-decal-place-no-document = Load a document with editable paint surfaces before placing the decal
 status-decal-apply-no-document = Load a document with editable paint surfaces before applying the decal
 status-surface-blur-applied = Applied Surface Blur ({ NUMBER($radius, maximumFractionDigits: 1) } average texels)
+status-blur-2d-applied = Applied Blur 2D (radius { NUMBER($radius, maximumFractionDigits: 1) } px)
 status-spatial-blur-applied-all-meshes = Applied Spatial Blur ({ NUMBER($radius, maximumFractionDigits: 1) } average texels, all meshes)
 status-spatial-blur-applied-same-mesh = Applied Spatial Blur ({ NUMBER($radius, maximumFractionDigits: 1) } average texels, same mesh only)
 status-spatial-blur-applied-similar-normals = Applied Spatial Blur ({ NUMBER($radius, maximumFractionDigits: 1) } average texels, similar normals ≤ { NUMBER($angle, maximumFractionDigits: 0) }°)

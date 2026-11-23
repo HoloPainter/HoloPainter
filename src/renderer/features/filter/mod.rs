@@ -1,4 +1,5 @@
 mod adjustment;
+mod blur_2d;
 pub mod command;
 pub(crate) mod feature;
 mod packing;

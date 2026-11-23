@@ -1128,6 +1128,7 @@ mod tests {
         empty_builtin_brush_group(&mut state);
         let mut preset = state.default_brush_preset().clone();
         preset.name = "Created From Default".to_owned();
+        preset.name_source = crate::core::stroke_preset::BrushNameSource::Custom;
         let new_id = "user.brush.created_from_default";
 
         let _ = reduce(

@@ -133,7 +133,10 @@ pub fn draw_brush_settings_window(
         .as_ref()
         .is_none_or(|(id, _)| id != &tool.config_id)
     {
-        ui_state.name_edit = Some((tool.config_id.clone(), preset.name.clone()));
+        ui_state.name_edit = Some((
+            tool.config_id.clone(),
+            crate::ui::localized::tool_name(l10n, state, tool),
+        ));
     }
     let initial_engine_id = brush_engine_id(&preset).to_owned();
     let mut selected_engine_id = initial_engine_id.clone();
@@ -174,6 +177,8 @@ pub fn draw_brush_settings_window(
                             let name = &mut ui_state.name_edit.as_mut().expect("name draft").1;
                             if ui.text_edit_singleline(name).changed() && !name.trim().is_empty() {
                                 preset.name = name.clone();
+                                preset.name_source =
+                                    crate::core::stroke_preset::BrushNameSource::Custom;
                                 changed = true;
                             }
                             if name.trim().is_empty() {

@@ -31,6 +31,7 @@ pub struct MenuBarOutput {
     pub quit_requested: bool,
     pub adjustment_filter_requested: Option<AdjustmentKind>,
     pub blur_requested: bool,
+    pub blur_2d_requested: bool,
     pub cut_image_requested: bool,
     pub copy_image_requested: bool,
     pub paste_image_requested: bool,
@@ -576,8 +577,20 @@ fn draw_filter_menu(
             if ui
                 .add_available(
                     filter_interaction_enabled && state.blur_filter_available(),
+                    egui::Button::new(l10n.text("menu-filter-blur-2d")),
+                )
+                .on_hover_text(l10n.text("menu-filter-blur-2d-help"))
+                .clicked()
+            {
+                output.blur_2d_requested = true;
+                ui.close();
+            }
+            if ui
+                .add_available(
+                    filter_interaction_enabled && state.blur_filter_available(),
                     egui::Button::new(l10n.text("menu-filter-blur")),
                 )
+                .on_hover_text(l10n.text("menu-filter-blur-3d-help"))
                 .clicked()
             {
                 output.blur_requested = true;

@@ -13,8 +13,8 @@ use crate::core::{
         parse_param_value_for_type, raw_param_value_for_spec, validate_param_value_resources,
     },
     stroke_preset::{
-        PressureDynamics, PressureResponse, QuickParamTarget, RangedF32, StrokeInputFilter,
-        StrokePresetOp, StrokeStrategy, StrokeToolPreset,
+        BrushNameSource, PressureDynamics, PressureResponse, QuickParamTarget, RangedF32,
+        StrokeInputFilter, StrokePresetOp, StrokeStrategy, StrokeToolPreset,
     },
     texture::TextureCatalog,
 };
@@ -274,6 +274,8 @@ pub(crate) struct BrushPresetDefinition {
     id: String,
     display_name: String,
     #[serde(default)]
+    name_source: BrushNameSource,
+    #[serde(default)]
     description: Option<String>,
     engine_id: String,
     stroke: PresetStrokeDefinition,
@@ -312,6 +314,10 @@ impl BrushPresetDefinition {
         &self.display_name
     }
 
+    pub(crate) fn name_source(&self) -> BrushNameSource {
+        self.name_source
+    }
+
     pub(crate) fn engine_id(&self) -> &str {
         &self.engine_id
     }
@@ -324,6 +330,7 @@ impl BrushPresetDefinition {
         let mut clone = self.clone();
         clone.id = id.into();
         clone.display_name = display_name.into();
+        clone.name_source = BrushNameSource::Custom;
         clone
     }
 
@@ -384,6 +391,7 @@ impl BrushPresetDefinition {
         }
 
         self.display_name = preset.name.clone();
+        self.name_source = preset.name_source;
         self.engine_id = engine.id.clone();
         self.stroke.strategy = preset.stroke_strategy.clone();
         self.stroke.input_filter = preset.input_filter.clone();
@@ -544,6 +552,7 @@ impl BrushPresetDefinition {
                 surface_source_material_scope: engine.surface_source_material_scope.clone(),
             },
         );
+        preset.name_source = self.name_source;
         preset.transient_overrides = transient_overrides;
         preset.quick_params = self.quick_params.clone();
         Ok(preset)
@@ -609,6 +618,33 @@ mod tests {
         let preset: BrushPresetDefinition = ron::from_str(&preset_source(quick_params)).unwrap();
         preset.validate_shape().unwrap();
         preset
+    }
+
+    #[test]
+    fn name_source_survives_parameter_edits_and_serialization() {
+        let mut definition = parse("[]");
+        let (engine, textures) = paint_engine_and_textures();
+        let mut runtime = definition.resolve(&engine, &textures).unwrap();
+        assert_eq!(runtime.name_source, BrushNameSource::Builtin);
+        runtime.input_filter.stabilization = 9;
+        definition.sync_from_runtime(&runtime, &engine).unwrap();
+        assert_eq!(definition.name_source(), BrushNameSource::Builtin);
+
+        runtime.name = "My pen".to_owned();
+        runtime.name_source = BrushNameSource::Custom;
+        definition.sync_from_runtime(&runtime, &engine).unwrap();
+        let saved = ron::to_string(&definition).unwrap();
+        let loaded = BrushPresetDefinition::from_ron_bytes(saved.as_bytes(), "test").unwrap();
+        let mut runtime = loaded.resolve(&engine, &textures).unwrap();
+        assert_eq!(runtime.name, "My pen");
+        assert_eq!(runtime.name_source, BrushNameSource::Custom);
+        runtime.input_filter.stabilization = 3;
+        definition.sync_from_runtime(&runtime, &engine).unwrap();
+        assert_eq!(definition.name_source(), BrushNameSource::Custom);
+        assert_eq!(definition.display_name(), "My pen");
+
+        let copy = parse("[]").clone_as_user("user.brush.copy", "Copy");
+        assert_eq!(copy.name_source(), BrushNameSource::Custom);
     }
 
     #[test]

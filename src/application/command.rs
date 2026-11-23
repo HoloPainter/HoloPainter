@@ -473,6 +473,9 @@ pub enum Command {
     ApplySurfaceBlur {
         radius_px: f32,
     },
+    ApplyBlur2d {
+        radius_px: f32,
+    },
     ApplySpatialBlur {
         radius_px: f32,
         cross_meshes: bool,
@@ -793,6 +796,7 @@ impl Command {
             | Self::CommitAdjustmentFilterSession { .. }
             | Self::CancelAdjustmentFilterSession { .. } => AdjustmentSessionControl,
             Self::ApplySurfaceBlur { .. }
+            | Self::ApplyBlur2d { .. }
             | Self::ApplySpatialBlur { .. }
             | Self::ApplyAdjustmentFilter { .. }
             | Self::BeginAdjustmentFilterSession { .. } => Filter,

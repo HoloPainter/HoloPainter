@@ -8,8 +8,8 @@ use eframe::egui::{
 use crate::{
     application::{AppState, Command},
     core::camera::{
-        CameraProjection, MAX_FOV_Y_DEGREES, MAX_ORTHOGRAPHIC_HEIGHT, MIN_FOV_Y_DEGREES,
-        MIN_ORTHOGRAPHIC_HEIGHT,
+        CameraProjection, MAX_FAR_CLIP, MAX_FOV_Y_DEGREES, MAX_NEAR_CLIP, MAX_ORTHOGRAPHIC_HEIGHT,
+        MIN_FAR_CLIP, MIN_FOV_Y_DEGREES, MIN_NEAR_CLIP, MIN_ORTHOGRAPHIC_HEIGHT,
     },
     core::viewport_shading::ViewportShading,
     localization::Localization,
@@ -207,8 +207,6 @@ fn draw_3d_camera_controls(
                 }
                 if projection != camera.projection {
                     camera.set_projection(projection);
-                    output.push(Command::SetCamera(camera.clone()));
-                    output.request_repaint();
                 }
 
                 match camera.projection {
@@ -231,8 +229,6 @@ fn draw_3d_camera_controls(
                             .changed()
                         {
                             camera.set_fov_y_degrees(degrees);
-                            output.push(Command::SetCamera(camera));
-                            output.request_repaint();
                         }
                     }
                     CameraProjection::Orthographic => {
@@ -253,10 +249,42 @@ fn draw_3d_camera_controls(
                             .changed()
                         {
                             camera.set_orthographic_height(height);
-                            output.push(Command::SetCamera(camera));
-                            output.request_repaint();
                         }
                     }
+                }
+                let mut near = camera.near;
+                if ui
+                    .add_available(
+                        enabled,
+                        egui::DragValue::new(&mut near)
+                            .prefix(format!("{} ", l10n.text("viewport-near-clip-prefix")))
+                            .range(MIN_NEAR_CLIP..=MAX_NEAR_CLIP.min(camera.far * 0.99))
+                            .speed(0.001)
+                            .max_decimals(3),
+                    )
+                    .on_hover_text(l10n.text("viewport-near-clip-help"))
+                    .changed()
+                {
+                    camera.set_near_clip(near);
+                }
+                let mut far = camera.far;
+                if ui
+                    .add_available(
+                        enabled,
+                        egui::DragValue::new(&mut far)
+                            .prefix(format!("{} ", l10n.text("viewport-far-clip-prefix")))
+                            .range(MIN_FAR_CLIP.max(camera.near / 0.99)..=MAX_FAR_CLIP)
+                            .speed(0.1)
+                            .max_decimals(3),
+                    )
+                    .on_hover_text(l10n.text("viewport-far-clip-help"))
+                    .changed()
+                {
+                    camera.set_far_clip(far);
+                }
+                if &camera != state.camera() {
+                    output.push(Command::SetCamera(camera));
+                    output.request_repaint();
                 }
             });
         })

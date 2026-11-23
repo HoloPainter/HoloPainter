@@ -642,6 +642,39 @@ mod tests {
     }
 
     #[test]
+    fn sparse_white_mask_thumbnail_preserves_unpainted_regions() {
+        let mut store = DocumentTileStore::new(2).unwrap();
+        store
+            .create_surface(
+                surface(),
+                [4, 4],
+                InitialPixels::SparseDefaultRgba8([255; 4]),
+            )
+            .unwrap();
+        let thumbnail = store
+            .read_surface_thumbnail(surface(), 4, SurfaceThumbnailMode::MaskRedAsGray)
+            .unwrap();
+        assert_eq!(thumbnail.rgba8, vec![255; 4 * 4 * 4]);
+
+        store
+            .write_surface_rect(
+                surface(),
+                RectU32 {
+                    origin: [0, 0],
+                    size: [1, 1],
+                },
+                &PixelSnapshotData::contiguous(vec![0; 4]),
+            )
+            .unwrap();
+        let thumbnail = store
+            .read_surface_thumbnail(surface(), 4, SurfaceThumbnailMode::MaskRedAsGray)
+            .unwrap();
+        let mut expected = vec![255; 4 * 4 * 4];
+        expected[..4].copy_from_slice(&[0, 0, 0, 255]);
+        assert_eq!(thumbnail.rgba8, expected);
+    }
+
+    #[test]
     fn mask_thumbnail_uses_red_channel_as_opaque_grayscale() {
         let mut store = DocumentTileStore::new(2).unwrap();
         let pixels = rgba8(&[

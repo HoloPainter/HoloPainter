@@ -19,6 +19,11 @@ pub struct SpatialBlurParams {
 
 #[derive(Debug, Clone)]
 pub enum FilterCommand {
+    Blur2d {
+        surfaces: Vec<PaintSurfaceId>,
+        radius_px: f32,
+        active_selection: ActiveSelection,
+    },
     SurfaceBlur {
         source_surfaces: Vec<PaintSurfaceId>,
         affected_surfaces: Vec<PaintSurfaceId>,

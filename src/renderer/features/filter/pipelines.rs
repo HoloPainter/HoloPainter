@@ -12,6 +12,7 @@ const SPATIAL_BLUR_FALLBACK_SHADER: &str =
 const SPATIAL_BLUR_GATHER_SHADER: &str = include_str!("../../../shaders/spatial_blur_gather.wgsl");
 
 pub(super) struct FilterPipelines {
+    pub(super) blur_2d: super::blur_2d::Blur2dPipelines,
     pub(super) shared: SharedFilterPipelines,
     pub(super) adjustment: AdjustmentFilterPipelines,
     pub(super) surface_blur: SurfaceBlurPipelines,
@@ -94,6 +95,7 @@ impl FilterPipelines {
             &spatial_gather_bgl,
         );
         Self {
+            blur_2d: super::blur_2d::Blur2dPipelines::new(device),
             shared: SharedFilterPipelines {
                 triangle_map,
                 gutter_bgl,

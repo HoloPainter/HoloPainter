@@ -91,6 +91,35 @@ pub struct Camera3dStateV1 {
     pub projection: CameraProjectionV1,
     pub fov_y_radians: f32,
     pub orthographic_height: f32,
+    #[serde(default = "default_camera_near_v1")]
+    pub near: f32,
+    #[serde(default = "default_camera_far_v1")]
+    pub far: f32,
+}
+
+// These defaults belong to the V1 file format, independently of UI defaults.
+fn default_camera_near_v1() -> f32 {
+    0.1
+}
+
+fn default_camera_far_v1() -> f32 {
+    200.0
+}
+
+impl Camera3dStateV1 {
+    pub(super) fn with_valid_clip_planes(mut self) -> Self {
+        if !self.near.is_finite() || self.near <= 0.0 {
+            self.near = default_camera_near_v1();
+        }
+        if !self.far.is_finite() || self.far <= 0.0 {
+            self.far = default_camera_far_v1();
+        }
+        if self.near >= self.far {
+            self.near = default_camera_near_v1();
+            self.far = default_camera_far_v1();
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
